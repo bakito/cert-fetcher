@@ -3,7 +3,7 @@ module github.com/bakito/cert-fetcher
 go 1.27.5
 
 require (
-	github.com/pavel-v-chernykh/keystore-go v2.1.0+incompatible
+	github.com/pavlo-v-chernykh/keystore-go/v4 v4.6.0
 	github.com/spf13/cobra v1.10.2
 )
 
