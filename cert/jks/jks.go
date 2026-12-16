@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	keystore "github.com/pavel-v-chernykh/keystore-go"
+	keystore "github.com/pavlo-v-chernykh/keystore-go/v4"
 
 	c "github.com/bakito/cert-fetcher/cert"
 )
@@ -35,7 +35,8 @@ func exportCerts(
 	outputFile string,
 ) error {
 	additional := ""
-	var ks keystore.KeyStore
+	// keep the aliases of an existing keystore as they are, otherwise entries with upper case aliases can not be looked up
+	ks := keystore.New(keystore.WithCaseExactAliases())
 	if jksSource != "" {
 		// #nosec G304
 		s, err := os.Open(jksSource)
@@ -43,14 +44,11 @@ func exportCerts(
 			return err
 		}
 		defer closeIt(s)
-		ks, err = keystore.Decode(s, []byte(jksPassword))
-		if err != nil {
+		if err := ks.Load(s, []byte(jksPassword)); err != nil {
 			return err
 		}
 		additional = " additional"
 		_, _ = fmt.Fprintf(out, "Using existing java keystore %s to add the new certificates\n", jksSource)
-	} else {
-		ks = keystore.KeyStore{}
 	}
 
 	cnt := 0
@@ -58,15 +56,16 @@ func exportCerts(
 		if c.IsToExport(certIndexes, i) {
 			if !alreadyContained(ks, cert, i) {
 				c.PrintAdd(i, cert)
-				ce := &keystore.TrustedCertificateEntry{
-					CreationDate: time.Now(),
+				ce := keystore.TrustedCertificateEntry{
+					CreationTime: time.Now(),
 					Certificate: keystore.Certificate{
 						Content: cert.Raw,
 						Type:    "X.509",
 					},
 				}
-				ce.CreationDate = time.Now()
-				ks[alias(cert)] = ce
+				if err := ks.SetTrustedCertificateEntry(alias(cert), ce); err != nil {
+					return err
+				}
 				cnt++
 			}
 		} else {
@@ -85,7 +84,7 @@ func exportCerts(
 	//nolint:gosec // G703
 	k, _ := os.Create(fileName)
 	defer closeIt(k)
-	if err := keystore.Encode(k, ks, []byte(jksPassword)); err != nil {
+	if err := ks.Store(k, []byte(jksPassword)); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintf(out, "java keystore file %s with %d%s certificate(s) created.\n", fileName, cnt, additional)
@@ -100,8 +99,8 @@ func alias(cert *x509.Certificate) string {
 }
 
 func alreadyContained(ks keystore.KeyStore, cert *x509.Certificate, index int) bool {
-	for a, e := range ks {
-		if tce, ok := e.(*keystore.TrustedCertificateEntry); ok {
+	for _, a := range ks.Aliases() {
+		if tce, err := ks.GetTrustedCertificateEntry(a); err == nil {
 			if reflect.DeepEqual(cert.Raw, tce.Certificate.Content) {
 				c.PrintSkipDetailed(index, cert, fmt.Sprintf("that is already contained with alias '%s'", a))
 				return true
