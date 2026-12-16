@@ -45,28 +45,22 @@ func Export(targetURL string, certIndexes []int) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	return exportCerts(certs, certIndexes)
+	data, cnt := exportCerts(certs, certIndexes)
+	return data, cnt, nil
 }
 
-func exportCerts(certs []*x509.Certificate, certIndexes []int) ([]byte, int, error) {
+func exportCerts(certs []*x509.Certificate, certIndexes []int) ([]byte, int) {
 	var pemBytes bytes.Buffer
 	cnt := 0
 	for i, cert := range certs {
 		if c.IsToExport(certIndexes, i) {
 			c.PrintAdd(i, cert)
-			err := toPEM(&pemBytes, cert)
-			if err != nil {
-				return nil, 0, err
-			}
+			_, _ = pemBytes.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
 			cnt++
 		} else {
 			c.PrintSkip(i, cert)
 		}
 	}
 
-	return pemBytes.Bytes(), cnt, nil
-}
-
-func toPEM(pemBytes *bytes.Buffer, cert *x509.Certificate) error {
-	return pem.Encode(pemBytes, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	return pemBytes.Bytes(), cnt
 }

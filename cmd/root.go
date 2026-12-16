@@ -15,6 +15,8 @@ var (
 	outputFile  string
 	certIndexes []int
 	version     string
+
+	exit = os.Exit // modified during testing
 )
 
 // rootCmd represents the base command when called without any subcommands.
@@ -35,7 +37,7 @@ var rootCmd = &cobra.Command{
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Println(err)
-		os.Exit(1)
+		exit(1)
 	}
 }
 

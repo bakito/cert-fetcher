@@ -3,6 +3,8 @@ package jks
 import (
 	"bytes"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -178,6 +180,51 @@ func Test_exportCerts_duplicate_with_upper_case_alias(t *testing.T) {
 	expected := "java keystore file " + target + " with 0 additional certificate(s) created.\n"
 	if !bytes.HasSuffix(out.Bytes(), []byte(expected)) {
 		t.Errorf("expected output to end with %q, but got %q", expected, out.String())
+	}
+}
+
+func Test_exportCerts_source_not_found(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "missing.jks")
+	err := exportCerts([]*x509.Certificate{test.NewCert(t)}, "https://foo.bar", nil, source, "changeit", "")
+	if !os.IsNotExist(err) {
+		t.Errorf("expected a not exist error, but got %v", err)
+	}
+}
+
+func Test_exportCerts_invalid_certificate(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "out.jks")
+	err := exportCerts([]*x509.Certificate{{}}, "https://foo.bar", nil, "", "changeit", target)
+	if !errors.Is(err, keystore.ErrEmptyCertificateContent) {
+		t.Errorf("expected %v, but got %v", keystore.ErrEmptyCertificateContent, err)
+	}
+}
+
+func Test_exportCerts_target_not_writable(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "missing", "out.jks")
+	err := exportCerts([]*x509.Certificate{test.NewCert(t)}, "https://foo.bar", nil, "", "changeit", target)
+	if err == nil {
+		t.Error("expected error, but got nil")
+	}
+}
+
+func Test_alias(t *testing.T) {
+	tests := []struct {
+		name, subject, issuer, expected string
+	}{
+		{"no issuer", "Foo", "", "foo"},
+		{"self-signed", "Foo", "Foo", "foo"},
+		{"issued by ca", "Foo", "My CA", "foo (my ca)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cert := &x509.Certificate{
+				Subject: pkix.Name{CommonName: tt.subject},
+				Issuer:  pkix.Name{CommonName: tt.issuer},
+			}
+			if a := alias(cert); a != tt.expected {
+				t.Errorf("expected %q, but got %q", tt.expected, a)
+			}
+		})
 	}
 }
 

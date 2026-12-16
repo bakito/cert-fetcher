@@ -1,17 +1,21 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"log"
 	"net"
+	"os"
 
 	"github.com/bakito/cert-fetcher/cert/selfsigned"
 )
 
+var out io.Writer = os.Stdout // modified during testing
+
+// Serve listens on the given port and prints the presented client certificates.
 func Serve(port int) error {
 	cert, err := selfsigned.New()
 	if err != nil {
@@ -29,6 +33,12 @@ func Serve(port int) error {
 		return fmt.Errorf("server: listen: %w", err)
 	}
 	log.Printf("server: listening on port %d", port)
+	acceptClients(listener)
+	return nil
+}
+
+// acceptClients accepts connections until the listener is closed.
+func acceptClients(listener net.Listener) {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -38,7 +48,6 @@ func Serve(port int) error {
 		log.Printf("server: accepted from %s", conn.RemoteAddr())
 		go handleClient(conn)
 	}
-	return nil
 }
 
 func handleClient(conn net.Conn) {
@@ -57,13 +66,7 @@ func handleClient(conn net.Conn) {
 		state := tlscon.ConnectionState()
 		log.Println("Server: client public key is:")
 		for _, v := range state.PeerCertificates {
-			var pemBytes bytes.Buffer
-			err := pem.Encode(&pemBytes, &pem.Block{Type: "CERTIFICATE", Bytes: v.Raw})
-			if err != nil {
-				log.Printf("server: conn: cert could not be read: %v", err)
-				break
-			}
-			fmt.Println(pemBytes.String(), err)
+			_, _ = fmt.Fprintln(out, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: v.Raw})))
 		}
 		buf := make([]byte, 512)
 		for {

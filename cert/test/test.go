@@ -7,15 +7,21 @@ import (
 )
 
 // NewCert NewCert.
-func NewCert(t *testing.T) *x509.Certificate {
-	t.Helper()
-	block, _ := pem.Decode([]byte(GeoTrustRoot))
+func NewCert(tb testing.TB) *x509.Certificate {
+	tb.Helper()
+	return ParseCert(tb, GeoTrustRoot)
+}
+
+// ParseCert parses a PEM encoded certificate and fails the test if it is invalid.
+func ParseCert(tb testing.TB, data string) *x509.Certificate {
+	tb.Helper()
+	block, _ := pem.Decode([]byte(data))
 	if block == nil {
-		t.Fatal("failed to decode PEM block")
+		tb.Fatal("failed to decode PEM block")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		t.Fatalf("failed to parse certificate: %v", err)
+		tb.Fatalf("failed to parse certificate: %v", err)
 	}
 	return cert
 }
